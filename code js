@@ -1,0 +1,46 @@
+// Demo only: roles are switched in the browser, so this is NOT real security.
+const WEBHOOK = ""; // paste your n8n webhook URL
+const $ = s => document.querySelector(s);
+let books = JSON.parse(localStorage.getItem("books")) || [
+  { title: "Cosmos", author: "Carl Sagan", theme: "space" },
+  { title: "Wings of Fire", author: "A.P.J. Abdul Kalam", theme: "biography" },
+  { title: "Clean Code", author: "Robert C. Martin", theme: "programming" }];
+
+function render() {
+  const q = $("#q").value.toLowerCase();
+  $("#books").replaceChildren(...books
+    .filter(b => `${b.title} ${b.author} ${b.theme}`.toLowerCase().includes(q))
+    .map(b => Object.assign(document.createElement("li"), { textContent: `${b.title}, ${b.author} (${b.theme})` })));
+}
+function brand() {
+  const logo = localStorage.getItem("logo"), accent = localStorage.getItem("accent");
+  if (logo) { $("#logo").src = logo; $("#logo").hidden = false; }
+  if (accent) document.documentElement.style.setProperty("--accent", accent);
+}
+const say = text => $("#log").append(Object.assign(document.createElement("p"), { textContent: text }));
+
+$("#q").oninput = render;
+$("#role").onchange = e => $("#admin").hidden = e.target.value !== "admin";
+$("#add").onsubmit = e => {
+  e.preventDefault();
+  books.push(Object.fromEntries(new FormData(e.target)));
+  localStorage.setItem("books", JSON.stringify(books));
+  e.target.reset(); render();
+};
+$("#logoFile").onchange = e => {
+  const r = new FileReader();
+  r.onload = () => { localStorage.setItem("logo", r.result); brand(); };
+  if (e.target.files[0]) r.readAsDataURL(e.target.files[0]);
+};
+$("#accent").oninput = e => { localStorage.setItem("accent", e.target.value); brand(); };
+$("#chat").onsubmit = async e => {
+  e.preventDefault();
+  const msg = e.target.msg.value; e.target.reset(); say("You: " + msg);
+  if (!WEBHOOK) return say("Assistant is not connected. Add your n8n webhook URL in app.js.");
+  try {
+    const res = await fetch(WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: msg, books }) });
+    if (!res.ok) throw new Error(res.status);
+    say("Assistant: " + (await res.json()).reply);
+  } catch { say("Could not reach the assistant. Check the n8n workflow."); }
+};
+brand(); render();
